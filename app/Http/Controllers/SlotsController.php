@@ -36,7 +36,11 @@ class SlotsController extends Controller
     public function update(Request $request)
     {
         Util::appendSessionToData($request);
-        $result = Slots::find($request->post('slot_id'))->update($request->only((new Slots())->getFillable()));
+        $slot = Slots::find($request->post('slot_id'));
+        if (!$slot) {
+            return Util::errorMsg('Такого слота не существует', 404);
+        }
+        $result = $slot->update($request->only((new Slots())->getFillable()));
         if ($result) {
             return Util::successMsg('Обновлено');
         } else {
@@ -46,12 +50,16 @@ class SlotsController extends Controller
 
     public function delete(Request $request)
     {
-        if ($request->post('delete')) {
-            // не вышел на работу
-            Slots::find($request->post('slot_id'))->delete();
+        $slot = Slots::find($request->post('slot_id'));
+        if (!$slot) {
+            return Util::errorMsg('Такого слота не существует', 404);
+        }
+        if ($request->post('delete') || !Util::isSessionToday($request)) {
+            // не вышел на работу; при планировании будущей смены просто удаляем слот
+            $slot->delete();
         } else {
             // Досрочное окончание
-            Slots::find($request->post('slot_id'))->update([
+            $slot->update([
                 'ended_at' => Util::getCurrentTime($request)
             ]);
         }
@@ -61,13 +69,25 @@ class SlotsController extends Controller
     /* ACTIONS */
     public function change(Request $request)
     {
-        $cookie = Util::getSessionAsArray($request);
-
         $oldSlot = Slots::find($request->post('old_slot_id'));
 
         if (!$oldSlot) {
             return Util::errorMsg('Такого слота не существует', 404);
         }
+
+        if (!Util::isSessionToday($request)) {
+            // Планирование будущей смены: переносим слот с сохранением планового времени
+            $oldSlot->delete();
+            $request->merge([
+                'worker_id' => $oldSlot->worker_id,
+                'line_id' => $request->post('new_line_id'),
+                'started_at' => $oldSlot->started_at,
+                'ended_at' => $oldSlot->ended_at,
+            ]);
+            return $this->create($request);
+        }
+
+        $cookie = Util::getSessionAsArray($request);
 
         $newEnd = Util::getCurrentTime($request);
 
@@ -131,6 +151,24 @@ class SlotsController extends Controller
     public function replace(Request $request)
     {
         $oldSlot = Slots::find($request->post('slot_id'));
+        if (!$oldSlot) {
+            return Util::errorMsg('Такого слота не существует', 404);
+        }
+
+        if (!Util::isSessionToday($request)) {
+            // Планирование будущей смены: заменяем работника, плановое время сохраняется
+            $oldSlot->delete();
+            $request->merge([
+                'worker_id' => $request->post('new_worker_id'),
+                'line_id' => $oldSlot->line_id,
+                'started_at' => $oldSlot->started_at,
+                'ended_at' => $oldSlot->ended_at,
+            ]);
+            $request->request->remove('new_worker_id');
+            $request->request->remove('slot_id');
+            return $this->create($request);
+        }
+
         $oldEnd = Carbon::parse($oldSlot->ended_at);
 
         $newEnd = Util::getCurrentTime($request);
@@ -170,8 +208,7 @@ class SlotsController extends Controller
             ])
             ->whereIn(
                 'line_id',
-                Slots::withSession($request)
-                    ->get('line_id')
+                Slots::withSession($request)->pluck('line_id')
             )->get();
         $border = "border=\"none none medium#313131 none\"";
         $center1 = "<middle><center>";
@@ -194,17 +231,12 @@ class SlotsController extends Controller
         ];
 
         $lines->each(function ($line) use (&$columns, $border, $center1, $center2) {
+            $extra = $line->linesExtra->first();
+            $start = $extra?->started_at ? Carbon::parse($extra->started_at)->format('H:i:s') : '';
+            $end = $extra?->ended_at ? Carbon::parse($extra->ended_at)->format('H:i:s') : '';
             array_push($columns[0], "<style height=\"30\"><wraptext>$center1 $line->title $center2</wraptext></style>", "<style></style>");
             array_push($columns[1], "$center1 начало $center2", "$center1 конец $center2");
-            array_push(
-                $columns[2],
-                "<style $border>" .
-                Carbon::parse($line->linesExtra[0]->started_at)->format('H:i:s') .
-                "</style",
-                "<style $border>" .
-                Carbon::parse($line->linesExtra[0]->ended_at)->format('H:i:s') .
-                "</style>"
-            );
+            array_push($columns[2], "<style $border>$start</style>", "<style $border>$end</style>");
         });
 
         // Заполняем строки 
@@ -212,12 +244,13 @@ class SlotsController extends Controller
             $lunch = WorkersBreaks::withSession($request)
                 ->where('worker_id', $worker->worker_id)
                 ->first();
+            $company = Companies::find($worker->company_id);
             $workerRows = [
                 [
-                    Companies::find($worker->company_id)->title,
+                    $company?->title ?? '',
                     explode(" ", $worker->title)[0],
-                    Carbon::parse($lunch->started_at)->format('H:i:s'),
-                    Carbon::parse($lunch->ended_at)->format('H:i:s')
+                    $lunch?->started_at ? Carbon::parse($lunch->started_at)->format('H:i:s') : '',
+                    $lunch?->ended_at ? Carbon::parse($lunch->ended_at)->format('H:i:s') : ''
                 ]
             ];
             $lines->each(function ($line) use ($request, $worker, &$workerRows) {
@@ -289,6 +322,7 @@ class SlotsController extends Controller
         $date = Carbon::parse($request->attributes->get('date'))->format('Y_m_d');
         $isDay = $request->attributes->get('isDay') ? 'День' : 'Ночь';
         $name = "График_$date-$isDay.xlsx";
-        $file->downloadAs($name);
+        $file->saveAs(storage_path('app/'.$name));
+        return response()->download(storage_path('app/'.$name))->deleteFileAfterSend(true);
     }
 }

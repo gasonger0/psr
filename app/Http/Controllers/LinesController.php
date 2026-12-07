@@ -191,12 +191,17 @@ class LinesController extends Controller
     /* ACTIONS */
     public static function down(Request $request)
     {
-        $downTime = Util::getCurrentTime($request);
-
         $line = LinesExtra::where('line_id', $request->post('line_id'))
             ->withSession($request)
             ->first();
+        if (!$line) {
+            return Util::errorMsg('Нет строки линии на эту смену', 404);
+        }
         $downFrom = $line->down_from;
+        $downTime = Util::isSessionToday($request)
+            ? Util::getCurrentTime($request)
+            : Carbon::parse(($downFrom != null ? $line->ended_at : $line->started_at)
+                ?? now('Europe/Moscow')->format('Y-m-d H:i:s'));
         if ($downFrom != null) {
             $diff = Carbon::parse($downFrom)->diffInMinutes($downTime);
             $line->down_time += $diff;

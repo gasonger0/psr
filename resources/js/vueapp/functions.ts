@@ -101,8 +101,16 @@ export function getTimeString(): dayjs.Dayjs {
 
     return dayjs.default(
         `${date.format('YYYY-MM-DD')} ${time.hour()}:${time.minute()}:${time.second()}`,
-        'YYYY-MM-DD HH:mm:ss' 
+        'YYYY-MM-DD HH:mm:ss'
     );
+}
+
+export function isSessionToday(): boolean {
+    const date = sessionStorage.getItem('date');
+    if (!date) {
+        return true;
+    }
+    return dayjs.default(date, 'YYYY-MM-DD').isSame(dayjs.default(), 'day');
 }
 
 export function notify(type: string, message: string) {

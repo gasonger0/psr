@@ -189,17 +189,22 @@ export const useLinesStore = defineStore('lines', () => {
         line.color = ref(line.color);
         line.showDelete = ref(false);
         line.date = dayjs.default(line.date);
+        const isNight = sessionStorage.getItem('isDay') == '0';
         line.work_time = ref({
-            // Временный фикс, TODO!!!
-            started_at: dayjs.default(line.started_at)
+            // Временный фикс, TODO!!! — если окно не заполнено, берём окно упаковки
+            started_at: (line.started_at
+                ? dayjs.default(line.started_at)
+                : dayjs.default(line.date).set('hour', isNight ? 20 : 8).set('minute', 0).set('second', 0))
                 .set('date', line.date.get('date'))
                 .set('month', line.date.get('month'))
                 .set('year', line.date.get('year')),
-            ended_at: dayjs.default(line.ended_at)
+            ended_at: (line.ended_at
+                ? dayjs.default(line.ended_at)
+                : dayjs.default(line.date).set('hour', isNight ? 8 : 20).set('minute', 0).set('second', 0).add(1, 'day'))
                 .set('date', line.date.get('date'))
                 .set('month', line.date.get('month'))
                 .set('year', line.date.get('year'))
-                .add(sessionStorage.getItem('isDay') == '0' ? 1 : 0, 'day')
+                .add(isNight ? 1 : 0, 'day')
         });
         line.detector = ref({
             has_detector: Boolean(line.has_detector),

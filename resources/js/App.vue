@@ -67,14 +67,11 @@ onBeforeMount(async () => {
 
 const processData = async () => {
     return new Promise((resolve, reject) => {
-        let ts = getTimeString();
         useWorkerSlotsStore().slots.forEach(slot => {
-            if (slot.started_at <= ts && ts <= slot.ended_at) {
-                let worker = useWorkersStore().getByID(slot.worker_id);
-                worker!.current_line_id = slot.line_id;
-                worker!.current_slot_id = slot.slot_id;
-                slot.popover = ref(false);
-            }
+            let worker = useWorkersStore().getByID(slot.worker_id);
+            worker!.current_line_id = slot.line_id;
+            worker!.current_slot_id = slot.slot_id;
+            slot.popover = ref(false);
         });
 
         resolve(true);

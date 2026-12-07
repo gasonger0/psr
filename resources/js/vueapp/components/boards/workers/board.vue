@@ -96,9 +96,8 @@ watch(
 );
 
 const monitor = async () => {
-    let current = workerSlotsStore.getCurrent();
     workersStore.workers.forEach(worker => {
-        let curSlot = current.find(i => i.worker_id == worker.worker_id);
+        let curSlot = workerSlotsStore.slots.find(i => i.worker_id == worker.worker_id);
         if (!curSlot) {
             worker.current_line_id = null;
             worker.current_slot_id = null;
@@ -240,7 +239,7 @@ const emit = defineEmits(['ready']);
             </section>
         </div>
         <div class="line" v-for="line in linesStore.lines" :data-id="line.line_id!" :class="getLineClass(line)"
-            v-show="!hideEmpty || (hideEmpty && line.has_plans)" :key="`line-${line.line_id}-${line.version}`">
+            v-show="!hideEmpty || (hideEmpty && hasWorkers(line))" :key="`line-${line.line_id}-${line.version}`">
             <LineForm :data="line" />
             <section class="line_items">
                 <ItemCard v-for="(v, k) in workersStore.getByLine(line.line_id!, editMode)" :cardData="v"

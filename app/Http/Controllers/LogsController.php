@@ -15,20 +15,28 @@ use function PHPUnit\Framework\returnArgument;
 
 class LogsController extends Controller
 {
-    public static function create(array $data)
+    /**
+     * Работники на линии, пересекающиеся с простоем (по смене)
+     */
+    private static function lineWorkers(array $data): array
     {
         $workers = Slots::withSession($data)
             ->where('line_id', $data['line_id'])
-            ->where('started_at', '<=', $data['started_at'])
-            ->where('ended_at', '>=', $data['ended_at'] ?? $data['started_at'])
+            ->where('started_at', '<=', $data['ended_at'] ?? $data['started_at'])
+            ->where('ended_at', '>=', $data['started_at'])
             ->get()
-            ->map(function ($i) {
-                return $i->worker_id;
-            })->toArray();
+            ->map(fn ($i) => $i->worker_id)
+            ->toArray();
 
-        $log = Logs::create($data + [
+        return [
             'people_count' => count($workers),
             'workers' => implode(',', $workers),
+        ];
+    }
+
+    public static function create(array $data)
+    {
+        $log = Logs::create($data + self::lineWorkers($data) + [
             'started_at' => $data['started_at'],
             'ended_at' => $data['ended_at'] ?? null
         ]);
@@ -39,7 +47,8 @@ class LogsController extends Controller
     {
         $log = Logs::withSession($data)->where('line_id', $data['line_id'])->where('ended_at', null)->first();
         if ($log) {
-            $log->update($data);
+            // пересчитываем людей по полному окну простоя
+            $log->update($data + self::lineWorkers($data + ['started_at' => $log->started_at]));
         }
         return 'Простой завершён';
     }
@@ -79,76 +88,82 @@ class LogsController extends Controller
             ->orderBy('started_at', 'ASC')
             ->each(function ($el) use (&$columns, &$companies, $request, &$lines) {
                 $count = count($columns)+1;
-                $columns[] = [
-                    $el->line->title,
-                    Carbon::parse($el->started_at)->format('H:i:s'),
-                    Carbon::parse($el->ended_at)->format('H:i:s'),
-                    $el->people_count,
-                    "<f>=МИНУТЫ(C$count-B$count)/60*D$count</f>",
-                    "<f>=B1*E$count</f>",
-                    explode(": ", $el->action)[1]
-                ];
+                $durationByLine = Carbon::parse($el->started_at)->diffInMinutes(Carbon::parse($el->ended_at)) / 60;
+                $rowCost = 0.0;
 
                 if (!isset($lines[ $el->line_id ])) {
                     $lines[$el->line_id] = [
                         'title' => $el->line->title,
                         'hours' => [],
-                        'cost' => []
+                        'cost' => [],
+                        'people' => 0
                     ];
                 }
                 $lines[ $el->line_id]['hours'][] = "E$count";
-                // $lines[ $el->line_id]['cost'][] = "F$count";
+                $lines[ $el->line_id]['people'] += (int) $el->people_count;
 
-                $durationByLine = Carbon::parse($el->started_at)->diffInHours(Carbon::parse($el->ended_at));
-                if ($el->workers == '' || $el->workers == null) {
-                    return;
+                if ($el->workers != '' && $el->workers != null) {
+                    Slots::where('line_id', $el->line_id)
+                        ->withSession($request)
+                        ->whereIn('worker_id', explode(',', $el->workers))
+                        ->each(function ($slot) use (&$companies, $el, $durationByLine, &$lines, &$rowCost) {
+                            $worker = Workers::find($slot->worker_id);
+                            $company = Companies::where('company_id', $worker->company_id)->first();
+                            if (!$company) {
+                                return;
+                            }
+
+                            if (!isset($companies[$company->company_id])) {
+                                $companies[$company->company_id] = [
+                                    'title' => $company->title,
+                                    'hours' => 0,
+                                    'people' => 0
+                                ];
+                            }
+                            /*
+                            Проверка простоя и слота на соприкосновение:
+                            1) Если простой кончился раньше слота - скипаем
+                            2) Если простой начался во время слота и кончился во время слота, простой фиксируем
+                            3) Если простой начался во время слота и кончился позже, то простой фиксируем от его начала до конца слота!
+                            4) Если прсотой начался раньше слота, но кончился во время слота, фиксируем
+                            */
+                            if ($slot->started_at >= $el->ended_at) {
+                                return;
+                            // } else if ($slot->started_at <= $el->started_at && $slot->ended_at >= $el->ended_at) {
+                            //     // $durationByLine = $durationByLine;
+                            } else if ($slot->started_at >= $el->started_at && $slot->ended_at >= $el->ended_at) {
+                                $durationByLine = abs(Carbon::parse($slot->started_at)->diffInMinutes(Carbon::parse($el->ended_at))) / 60;
+                            } else if ($slot->started_at <= $el->started_at && $slot->ended_at < $el->ended_at) {
+                                $durationByLine = abs(Carbon::parse($slot->ended_at)->diffInMinutes(Carbon::parse($el->started_at))) / 60;
+                            }
+
+                            $companies[$company->company_id]['hours'] += $durationByLine;
+                            $companies[$company->company_id]['people'] += 1;
+
+                            // Простой на линии = сумма простоев
+                            $lines[ $el->line_id]['cost'][] = ($company->stay_cost ?? 1) . " * $durationByLine";
+                            $rowCost += ($company->stay_cost ?? 1) * $durationByLine;
+                        });
                 }
 
-                Slots::where('line_id', $el->line_id)
-                    ->withSession($request)
-                    ->whereIn('worker_id', explode(',', $el->workers))
-                    ->each(function ($slot) use (&$companies, $el, $durationByLine, &$lines) {
-                        $worker = Workers::find($slot->worker_id);
-                        $company = Companies::where('company_id', $worker->company_id)->first();
-
-                        if (!isset($companies[$company->company_id])) {
-                            $companies[$company->company_id] = [
-                                'title' => $company->title,
-                                'hours' => 0,
-                                'people' => 0
-                            ];
-                        }
-                        /*
-                        Проверка простоя и слота на соприкосновение:
-                        1) Если простой кончился раньше слота - скипаем
-                        2) Если простой начался во время слота и кончился во время слота, простой фиксируем
-                        3) Если простой начался во время слота и кончился позже, то простой фиксируем от его начала до конца слота!
-                        4) Если прсотой начался раньше слота, но кончился во время слота, фиксируем 
-                        */
-                        if ($slot->started_at >= $el->ended_at) {
-                            return;
-                        // } else if ($slot->started_at <= $el->started_at && $slot->ended_at >= $el->ended_at) {
-                        //     // $durationByLine = $durationByLine;
-                        } else if ($slot->started_at >= $el->started_at && $slot->ended_at >= $el->ended_at) {
-                            $durationByLine = abs(Carbon::parse($slot->started_at)->diffInHours(Carbon::parse($el->ended_at)));
-                        } else if ($slot->started_at <= $el->started_at && $slot->ended_at < $el->ended_at) {
-                            $durationByLine = abs(Carbon::parse($slot->ended_at)->diffInHours(Carbon::parse($el->started_at)));
-                        }
-
-                        $companies[$company->company_id]['hours'] += $durationByLine;
-                        $companies[$company->company_id]['people'] += 1;
-                        
-                        // Простой на линии = сумма простоев 
-                        $lines[ $el->line_id]['cost'][] = ($company->stay_cost ?? 1) . " * $durationByLine";
-                    });
+                $columns[] = [
+                    $el->line->title,
+                    Carbon::parse($el->started_at)->format('H:i:s'),
+                    Carbon::parse($el->ended_at)->format('H:i:s'),
+                    $el->people_count,
+                    "<f>=(C$count-B$count)*24*D$count</f>",
+                    number_format($rowCost, 2, '.', ''),
+                    explode(": ", $el->action)[1]
+                ];
             });
 
-        array_push($columns, [], ["ИТОГО ПО ЛИНИЯМ", "ЧАС", "СТОИМОСТЬ"]);
+        array_push($columns, [], ["ИТОГО ПО ЛИНИЯМ", "ЧАС", "СТОИМОСТЬ", "ЧЕЛОВЕК"]);
         foreach ($lines as $line) {
             $columns[] = [
                 $line['title'],
                 "<f>=".implode("+", $line['hours'])."</f>",
-                "<f>=".implode("+", $line['cost'])."</f>"
+                "<f>=".implode("+", $line['cost'])."</f>",
+                $line['people']
             ];
         }
 
@@ -173,7 +188,7 @@ class LogsController extends Controller
         $session = Util::getSessionAsArray($request);
         $xlsx = SimpleXLSXGen::fromArray($columns);
         $name = "Простои_$session[date]_" . ($session['isDay'] ? 'День' : 'Ночь') . ".xlsx";
-        $xlsx->downloadAs($name);
-        // return $name;
+        $xlsx->saveAs(storage_path('app/'.$name));
+        return response()->download(storage_path('app/'.$name))->deleteFileAfterSend(true);
     }
 }

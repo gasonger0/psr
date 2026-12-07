@@ -57,7 +57,7 @@ export const useWorkersStore = defineStore('workers', () => {
         const items = await getRequest('/api/workers/get');
         workers.value = items.map((worker: any): WorkerInfo => {
             worker.isEditing = false;
-            worker.on_break = calcBreak;
+            worker.on_break = calcBreak(worker).value;
             return serialize(worker);
         });
     };

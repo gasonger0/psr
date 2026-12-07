@@ -154,6 +154,7 @@ watch(
     async (visible) => {
         if (visible && !lines.lines.some(l => l.edit)) {
             await lines._load();
+            await slots._load();
         }
         processCells();
     },

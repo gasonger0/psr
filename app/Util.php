@@ -153,6 +153,21 @@ class Util
     }
 
     /**
+     * Сессия относится к сегодняшней смене (дата сессии == сегодня по Москве)?
+     * Для будущих/прошлых смен «сейчас» не существует — код должен
+     * использовать плановое время линий вместо текущего времени.
+     */
+    public static function isSessionToday(Request $request): bool
+    {
+        $date = self::getSessionAsArray($request)['date'] ?? null;
+        if (!$date) {
+            return true; // нет сессии — ведём себя как при текущей смене
+        }
+
+        return Carbon::parse($date)->isSameDay(Carbon::now('Europe/Moscow'));
+    }
+
+    /**
      * Рассчитывает длительность по слоту
      *
      * @param  \App\Models\ProductsDictionary  $product  ГП
@@ -202,8 +217,9 @@ class Util
                 break;
             case 2:
             case 3: // сборка ящиков: работает по графику упаковки
-                $data['started_at'] = $date->setTime(8, 0, 0)->addHours($isDay ? 0 : 12)->format('Y-m-d H:i:s');
-                $data['ended_at'] = $date->setTime(20, 0, 0)->addHours($isDay ? 0 : 12)->format('Y-m-d H:i:s');
+            default: // тип без своего расписания — тоже окно упаковки
+                $data['started_at'] ??= $date->setTime(8, 0, 0)->addHours($isDay ? 0 : 12)->format('Y-m-d H:i:s');
+                $data['ended_at'] ??= $date->setTime(20, 0, 0)->addHours($isDay ? 0 : 12)->format('Y-m-d H:i:s');
                 break;
         }
 

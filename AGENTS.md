@@ -1,243 +1,120 @@
-## Назначение
+# AGENTS.md — psr
 
-Этот файл является основным операционным руководством для AI-агентов, работающих в репозитории.
+Система планирования производства и смен сотрудников на кондитерской фабрике. Laravel 11 (PHP 8.2) + Vue 3 (Composition API, Pinia, ant-design-vue, Vite) + MySQL 8.0. Ветка `main`, production, активный рефакторинг. Владелец: gasonger0.
 
-Он должен давать агенту достаточно контекста, чтобы:
+Ниже описана работа системы с персоналом: доска персонала, отчёт по персоналу, управление персоналом в реестре «Компания».
 
-- понимать, что делает проект;
-- следовать правильной архитектуре и принятым соглашениям;
-- класть код в правильные директории;
-- запускать нужные команды для setup, проверки и тестирования;
-- избегать небезопасных и некачественных изменений;
-- понимать, когда нужно остановиться и спросить человека.
+## Ключевая механика: смена (сессия)
 
-Если этот файл расплывчатый, устаревший или противоречивый, качество работы агента будет заметно хуже. Делайте его конкретным.
+Вся работа с персоналом привязана к **смене** = пара `date` (YYYY-MM-DD) + `isDay` (bool, день/ночь):
 
----
+- Хранится в cookies `date` и `isDay`; обновляется `POST /api/update_session` ([routes/api.php](routes/api.php)).
+- Middleware `App\Http\Middleware\ParseSession` кладёт их в request attributes.
+- Трейт [app/withSession.php](app/withSession.php) (`scopeWithSession`) фильтрует выборки моделей по `date` + `isDay`.
+- Все роуты [routes/api.php](routes/api.php) обёрнуты в `web` + `ParseSession`; CRUD-роуты дополнительно в `ForceJsonResponse`.
+- Хелперы сессии: `Util::getSessionAsArray`, `Util::appendSessionToData`, `Util::getCurrentTime` ([app/Util.php](app/Util.php)).
 
-## Краткая Сводка По Проекту
-
-- Название проекта: psr
-- Тип проекта: web app
-- Однострочное описание: Система планирования и менеджмента планов изготовления продукции и смен сотрудников на кондитерской фабрике
-- Основные пользователи: Планировщики заданий и ответственные на линиях, следаящие за соблюдением плана 
-- Бизнес- или доменный контекст: workflow
-- Стадия жизненного цикла: production
-- Владельцы / ответственная команда: gasonger0
-- Основная ветка: main
-- Важные заметки о состоянии репозитория: active refactor
-
-## Принципы Работы Агента
-
-Если пользователь явно не попросил иначе, агент должен:
-
-- предпочитать минимальное безопасное изменение, которое решает задачу;
-- сохранять существующую архитектуру и naming conventions;
-- обновлять тесты при изменении поведения;
-- обновлять docs, config и examples, если они устаревают из-за изменений;
-- проверять результат перед завершением работы;
-- не делать спекулятивных рефакторингов;
-- спрашивать перед разрушительными, необратимыми, дорогими или влияющими на production действиями.
-
-### На Что Агент Должен Оптимизировать Работу
-
-1. Correctness
-2. Maintainability
-3. Speed
-
-### Чего Агент Не Должен Делать По Умолчанию
-
-- Переписывать архитектуру без запроса.
-- Добавлять новую зависимость, если задачу можно решить уже существующими зависимостями проекта.
-- Редактировать сгенерированные файлы вручную, если в проекте принят соответствующий workflow.
-- Игнорировать падающие проверки, связанные с изменёнными файлами или поведением.
-- Совершать действия наугад в security-sensitive, billing-sensitive или compliance-sensitive областях.
+Любая новая сущность смены должна получить колонки `date` + `isDay` и использовать `withSession`.
 
 ---
 
-## Технологический Стек
-### Основной Стек
+## 1. Доска персонала
 
-- Язык(и): php8.2, javascript
-- Framework(s): Laravel 11, VueJS 3 (CompositionAPI)
-- Package manager(s): composer, npm
-- Build tool(s): vite.js
-- База(ы) данных: mysql8.0
-- Messaging / queueing: none
-- Кэш / хранилище: none
-- Хостинг / инфраструктура: cloud
+Главный экран работы со сменой: колонки-линии, на которых размещены карточки работников. Включается свитчем «Продукция/Работники» в тулбаре.
 
-### Ключевые Библиотеки И Сервисы
+### Фронтенд
 
-Перечислите важные инструменты, которые агент должен сразу распознавать:
+- [resources/js/vueapp/components/boards/workers/board.vue](resources/js/vueapp/components/boards/workers/board.vue) — доска:
+  - колонки линий ([components/common/lineForm.vue](resources/js/vueapp/components/common/lineForm.vue)), карточки работников ([components/boards/workers/card.vue](resources/js/vueapp/components/boards/workers/card.vue));
+  - drag&drop карточки между линиями: если у работника уже есть текущий слот — `workerSlotsStore._change` (перевод), иначе `_create` (постановка);
+  - список «Не задействованы» (линия `-1`) и форма добавления нового сотрудника (ФИО + компания);
+  - режимы переключателем «Планирование/Коррекция» (`editMode`): в планировании слот создаётся на рабочее время линии (`line.work_time`), в коррекции — с текущего момента; в не-edit режиме каждые 3 с обновляется текущее состояние работников (`monitor()`);
+  - кнопка «Распечатать график» → `GET /api/workers_slots/print`.
+- [components/boards/workers/card.vue](resources/js/vueapp/components/boards/workers/card.vue) — карточка: ФИО, компания, время обеда, иконка «на обеде», попап «Заменить» (`_replace`), убрать со смены (`_delete`: досрочно или не вышел).
+- Stores (Pinia):
+  - [store/workers.ts](resources/js/vueapp/store/workers.ts) — `workers`, `_load/_create/_update/_delete`, `getByLine` (текущая линия через `current_line_id`), обед через `calcBreak`;
+  - [store/workerSlots.ts](resources/js/vueapp/store/workerSlots.ts) — `slots` текущей смены, `_create/_change/_replace/_delete/_remove`, `getCurrent` (слоты по текущему времени), `unserialize` корректирует переход через полночь в ночной смене.
 
-| Область | Библиотека / сервис | Версия | Назначение | Примечания / ограничения |
-| --- | --- | --- | --- | --- |
-| `<frontend/backend/data/auth/etc>` | `<name>` | `<version>` | `<why it exists>` | `<special rules>` |
-| `<frontend/backend/data/auth/etc>` | `<name>` | `<version>` | `<why it exists>` | `<special rules>` |
-| `<frontend/backend/data/auth/etc>` | `<name>` | `<version>` | `<why it exists>` | `<special rules>` |
+### Бэкенд
 
-### Политика Версий
+`GET /api/workers/get` ([WorkersController](app/Http/Controllers/WorkersController.php)) — все работники + `break` за смену: `WorkersBreaks::getOrInsert` **создаёт обед на лету** (по умолчанию день: 12:00–13:00, ночь: 00:00–01:00).
 
-- Обязательные версии: `<exact_versions_or_ranges>`
-- Источник правды для версий: `<package.json | pyproject.toml | go.mod | Gemfile | Dockerfile | etc>`
-- Политика обновления зависимостей: `<manual | renovate | dependabot | scheduled>`
-- Требования по совместимости: `<browser matrix | runtime matrix | API compatibility | DB compatibility>`
+`/api/workers_slots/*` ([SlotsController](app/Http/Controllers/SlotsController.php)):
+- `get` — слоты смены (`withSession`);
+- `create/update/delete` — CRUD; `delete` с `delete=true` — «не вышел» (удаление слота), `delete=false` — досрочное окончание (`ended_at = now`);
+- `change` — перевод на другую линию: старый слот режется по текущему времени, создаётся новый на остаток;
+- `replace` — замена работника на слоте, аналогично через разрез времени;
+- `down` (static) — начисляет `down_time` слотам линии при простое (вызывается из логики линий);
+- `print` — xlsx «График_<дата>-<смена>.xlsx» (SimpleXLSXGen).
 
-### Пример
+### БД
 
-```md
-- Язык(и): TypeScript 5.6
-- Runtime(s): Node.js 22.x
-- Framework(s): Next.js 15, React 19
-- Package manager(s): pnpm 10
-- Build tool(s): Turborepo 2
-- База(ы) данных: PostgreSQL 16
-- Messaging / queueing: none
-- Кэш / хранилище: Redis 7, S3
-- Хостинг / инфраструктура: AWS
-```
+`workers`, `slots`, `workers_breaks` — структура в разделе «Структура БД».
 
 ---
 
-## Архитектура
+## 2. Отчёт по персоналу
 
-- Архитектурный стиль: `<feature-sliced | layered | clean architecture | hexagonal | modular monolith | microservices | event-driven | other>`
-- Высокоуровневое описание: `<как система разделена и почему>`
-- Основные модули / bounded contexts: `<module_a, module_b, module_c>`
-- Основной поток данных: `<request/event/render flow>`
-- Подход к управлению состоянием: `<if relevant>`
-- Границы интеграций: `<external APIs, internal services, SDKs, jobs, queues>`
-- Зоны миграции: `<legacy_to_new transitions>`
-- Жёсткие ограничения: `<what must not be broken>`
+### Фронтенд
 
-### Архитектурные Правила
+- Кнопка «Отчёт» в тулбаре ([components/common/toolbar.vue](resources/js/vueapp/components/common/toolbar.vue)) → [components/modals/result.vue](resources/js/vueapp/components/modals/result.vue): список работников, задействованных в смене (пересечение `workerSlotsStore.slots`), с чекбоксом участия и полем КТУ.
+- `workersStore._result()` → `POST /api/get_xlsx` с массивом `{worker_id, ktu}`; ответ — ссылка на сформированный файл.
 
-- Логику типа `<kind_of_logic>` размещать в `<allowed_path_or_layer>`, а не в `<forbidden_place>`.
-- Модуль `<module>` должен оставаться независимым от `<module>`.
-- Новая работа в `<area>` должна следовать паттерну `<pattern>`.
-- Перед созданием новых абстракций переиспользовать существующие из `<paths>`.
-- Нельзя обходить `<validation | domain layer | auth layer | schema boundary>` ради удобства.
+### Бэкенд
 
-### Подсказки Для Заполнения
+`TableController::getFile` ([app/Http/Controllers/TableController.php](app/Http/Controllers/TableController.php)) — xlsx «Наряд за <дата>_день/ночь»:
+- по линиям → по работникам строки: отработано часов по плану (`Util::getLinesPersonalTime`), по факту (слоты), простои (`slots.down_time`), итого (формула), КТУ из payload, итого с КТУ;
+- суммы ИТОГО по линиям, блок «Компании» (чел-часы и стоимость простоя через `companies.stay_cost`);
+- формулы вставляются как xlsx-формулы (`<f>=...</f>`) — руками строки в файл не писать, см. комментарий в [ProductsDictionaryController.php](app/Http/Controllers/ProductsDictionaryController.php).
 
-- Если вы называете архитектурный стиль, поясните, что это значит именно в этом репозитории.
-- Описывайте реальные границы и анти-паттерны, а не только учебные термины.
-- Обязательно явно отмечайте зоны миграции. Без этого агенты часто ломают переходные состояния.
+Отдельно: «Распечатать график» на доске → `GET /api/workers_slots/print` → `SlotsController::print` — «СПИСОК РАБОЧИХ»: компания, обед, по каждой линии начало/конец слотов.
 
-### Пример
+### БД
 
-```md
-- Архитектурный стиль: Modular monolith with feature-oriented boundaries
-- Высокоуровневое описание: Each business capability owns its API layer, application logic, domain rules, and persistence adapters
-- Основные модули / bounded contexts: orders, pricing, customers, invoicing
-- Основной поток данных: request -> route -> application service -> domain -> repository -> response mapper
-- Зоны миграции: pricing logic is being moved out of shared utils into the pricing module
-- Жёсткие ограничения: customer state transitions must remain backward compatible with existing warehouse integrations
-```
+Читает `slots`, `workers`, `workers_breaks`, `companies`; простоями управляет журнал `logs` (см. ниже).
 
 ---
 
-## Структура Репозитория
+## 3. Реестр «Компания» — управление персоналом
 
-Стандартная структура приложения Laravel + Vue
+### Фронтенд
 
----
+- Тулбар → «Реестры» → «Компания» (модалка `workers`) → [components/modals/company.vue](resources/js/vueapp/components/modals/company.vue). Вкладки:
+  1. **Работники** — таблица ФИО + Компания ([store/workers.ts](resources/js/vueapp/store/workers.ts));
+  2. **Ответственные** — ФИО + Должность ([store/responsibles.ts](resources/js/vueapp/store/responsibles.ts));
+  3. **Компании** — Наименование + Стоимость простоя ([store/companies.ts](resources/js/vueapp/store/companies.ts)).
+- Колонки таблиц и справочник должностей (`positions`) — в [store/dicts.ts](resources/js/vueapp/store/dicts.ts).
+- Паттерн inline-редактирования: `Input` по фокусу вызывает `edit(record)` (кеш оригинала в `original`), иконки Сохранить/Отмена/Удалить в колонке `actions`; новая строка добавляется локально (`isEditing: true`), при закрытии модалки несохранённые строки выкидываются (`exit()`).
 
-## Границы Безопасности И Safety
+### Бэкенд
 
-Считайте этот раздел обязательным.
+- `/api/workers/*` — CRUD ([WorkersController](app/Http/Controllers/WorkersController.php)): дубликат по `title` запрещён (`Util::checkDublicate`); `create` дополнительно создаёт обед (`workers_breaks`) на текущую смену; `update` обновляет и обед из `payload.break`.
+- `/api/responsibles/*` — CRUD ([ResponsibleController](app/Http/Controllers/ResponsibleController.php)).
+- `/api/companies/*` — CRUD ([CompaniesController](app/Http/Controllers/CompaniesController.php)): дубликат по `title` запрещён.
 
-### Жёсткие Правила
+### БД
 
-- Никогда не коммитить secrets, private keys, access tokens или production credentials.
-- Никогда не хардкодить secrets в source code, tests, fixtures или documentation.
-- Редактировать чувствительные значения в логах и примерах.
-- Валидировать и санитизировать недоверенный ввод на правильной границе.
-- Использовать least privilege для database, cloud и service credentials.
-- Быть особенно аккуратным в коде, связанном с auth, billing, PII, legal/compliance, infrastructure или permissions.
-
-### Перед Этими Действиями Нужна Подтверждённая Проверка Человеком
-
-- удаление данных или файлов;
-- применение необратимых миграций;
-- изменение auth или permission logic;
-- изменение billing или payment flows;
-- изменение deployment или production infrastructure;
-- установка или замена крупных зависимостей;
-- ротация secrets или изменение security configuration.
+`workers`, `responsible`, `companies` — структура ниже.
 
 ---
 
-## Git, PR И Definition Of Done
+## Структура БД (персонал)
 
-### Definition Of Done
+| Таблица | Колонки | Примечания |
+| --- | --- | --- |
+| `workers` | `worker_id` PK, `title`, `company_id` | Без timestamps (`$timestamps = false` у всех таблиц ниже). Изначально была колонка `company` (char) — переименована в `company_id` |
+| `slots` | `slot_id` PK, `worker_id` FK→workers (cascade), `line_id` FK→lines (cascade), `started_at`, `ended_at` (datetime), `date`, `isDay`, `down_time` (time, минуты простоя) | Слот работника на линии в смене |
+| `workers_breaks` | `break_id` PK, `worker_id` FK→workers (cascade), `date`, `isDay`, `started_at`, `ended_at` | Обед работника на смену; создаётся автоматически при первом запросе (`getOrInsert`) |
+| `companies` | `company_id` PK, `title`, `stay_cost` (int, стоимость часа простоя) | `stay_cost` добавлен миграцией 2026_02_25 |
+| `responsible` | `responsible_id` PK, `title`, `position` | Колонка `name` переименована в `title`; create-миграции нет (таблица из дампа) |
+| `logs` | `log_id` PK, `action`, `extra`, `type`, `workers` (csv worker_id), `people_count`, `line_id`, `date`, `isDay`, `started_at`, `ended_at` | Журнал простоев. `Logs::create` сам считает `workers`/`people_count` по слотам линии на время простоя; печать — `GET /api/logs/load` |
 
-Изменение не считается завершённым, пока:
+FK на `slots.worker_id`/`line_id` добавлены миграцией `2026_03_03_160154_add_relations.php`.
 
-1. не прошли релевантные проверки;
-2. не добавлены или не обновлены тесты там, где это нужно;
-3. не обновлены docs/config/examples, если они затронуты;
-4. размещение файлов и naming соответствуют этому документу;
-5. assumptions, risks и follow-up work зафиксированы.
+## Подводные камни
 
----
-
-## Правила Для Монорепозитория
-
-Если в репозитории несколько приложений, пакетов или сервисов:
-
-- корневой `AGENTS.md` должен определять только глобальные правила;
-- у каждого крупного приложения, пакета или сервиса должен быть свой вложенный `AGENTS.md`;
-- ближайший к изменяемым файлам `AGENTS.md` должен определять локальные соглашения;
-- shared packages должны документировать ожидания по совместимости и ограничения по релизам.
-
----
-
-## Когда Агент Должен Остановиться И Спросить
-
-Агент должен остановиться и спросить человека, если:
-
-- требования неоднозначны и существует несколько валидных реализаций;
-- изменение может нарушить совместимость API, данных или безопасность деплоя;
-- документация и код существенно противоречат друг другу;
-- тесты падают по причинам, не связанным с задачей, и причина неясна;
-- для задачи нужны secrets, production access или product-policy decisions;
-- самый безопасный путь зависит от tradeoff, который пользователь ещё не выбрал.
-
----
-
-## Дополнительная Синхронизация С Другими Инструментами
-
-Если репозиторий использует и tool-specific AI instruction files, держите их синхронизированными:
-
-- `README.md`
-- `.github/copilot-instructions.md`
-- `CLAUDE.md`
-- `.cursorrules`
-- `.aider.conf.yml`
-- `.gemini/settings.json`
-
-Предпочтителен один authoritative source, а зеркалирование должно быть минимальным.
-
-Перед тем как использовать этот файл в реальном репозитории, убедитесь, что вы заменили:
-
-- все плейсхолдеры в `<угловых_скобках>`;
-- все примерные значения, скопированные из шаблона;
-- все общие команды на реальные команды;
-- все общие пути на реальные пути;
-- все абстрактные правила на проектно-специфичные правила.
-
-Перед тем как считать файл завершённым, убедитесь, что в нём есть:
-
-- обзор проекта;
-- стек и версии;
-- архитектура и границы;
-- структура репозитория;
-- точные setup/build/test команды;
-- расположение тестов и стратегия запуска;
-- naming conventions;
-- хорошие и плохие примеры из репозитория;
-- границы безопасности;
-- правила эскалации;
-- ссылки на source-of-truth документацию.
+- **Eloquent relations неверны — не полагаться на них**: `Workers::slots()` (FK `slot_id`), `Slots::worker()` (`hasOne` вместо `belongsTo`), `Companies::workers()` (ссылается на несуществующую колонку `company`). Связи в коде строятся явными `where` (см. `LogsController`, `SlotsController::print`).
+- `Schema::create('companies')` встречается в **двух** миграциях (`2025_07_03_200608…` и `2025_07_24_182708…`) — на свежей БД полный прогон миграций может упасть; актуальная структура — вторая + `stay_cost`.
+- Дубликаты: работники и компании — по `title`; слоты допускают пересечения по времени (валидации на бэке нет).
+- Время на бэке хранится строкой `Y-m-d H:i:s`, сериализация/десериализация dayjs — в сторах (`format` из `dicts.ts`); ночная смена: корректировка перехода через полночь в `workerSlots.unserialize`.
+- Ночная смена: `slots.unserialize` на фронте добавляет/вычитает день у `ended_at` при переходе через полночь — не дублировать эту логику на бэке без необходимости.

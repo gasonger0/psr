@@ -829,6 +829,7 @@ class TableController extends Controller
                 ->toArray();
             // var_dump(Slots::where('line_id', '=', $line['line_id'])->groupBy(['worker_id', 'slot_id'])->toRawSql());
         }
+        unset($line); // иначе $line остаётся ссылкой и следующий foreach портит последнюю линию
         // var_dump($lines);
         // die();
         $companies = [];
@@ -856,6 +857,12 @@ class TableController extends Controller
                 'Примечание',
             ],
         ];
+
+        // Только отмеченные в окне отчёта работники попадают в наряд
+        $ktuMap = [];
+        foreach ($data as $item) {
+            $ktuMap[$item['worker_id']] = $item['ktu'] ?? 1;
+        }
 
         // Получаем объём изготовления по каждой из продукций на линиях
         $times = Util::getLinesPersonalTime($request);
@@ -886,13 +893,16 @@ class TableController extends Controller
                     if (!$worker) {
                         continue;
                     }
+                    if (!isset($ktuMap[$worker_id])) {
+                        continue;
+                    }
                     $workTime = 0;
                     $downTime = 0;
                     foreach ($workerSlots as $slot) {
                         $workTime += self::getWorkTime($slot['started_at'], $slot['ended_at']);
                         $downTime += (float) $slot['down_time'];
                     }
-                    $ktu = $data[array_search($worker_id, array_column($data, 'worker_id'))]['ktu'];
+                    $ktu = $ktuMap[$worker_id];
                     $row_num = count($columns) + 1;
                     $row = [
                         $worker->title,
@@ -927,11 +937,13 @@ class TableController extends Controller
 
                 // Человек суммарно на данной линии
                 if (isset($times[$line['line_id']])) {
-                    $times[$line['line_id']]['totalPeople'] = $count1 - $count + 1;
+                    $times[$line['line_id']]['totalPeople'] = $count1 - $count;
                 }
                 foreach (['B', 'C', 'D', 'E', 'F', 'G'] as $k => $i) {
                     $sum[$k + 1][] = $i.count($columns);
-                    $sumByLines[$k + 1][] = $i.$count - 1;
+                    // "ИТОГО ПО ЗАДАНИЮ" дублирует суммы строк ИТОГО по линиям;
+                    // если бизнесу нужна другая семантика — уточнить отдельно
+                    $sumByLines[$k + 1][] = $i.count($columns);
                 }
             }
         }

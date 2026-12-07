@@ -1,7 +1,7 @@
 import * as dayjs from 'dayjs';
 import { defineStore } from 'pinia';
 import { reactive, ref, Ref } from 'vue';
-import { getRequest, deleteRequest, notify, putRequest, postRequest, getTimeString } from '../functions';
+import { getRequest, deleteRequest, notify, putRequest, postRequest, getTimeString, isSessionToday } from '../functions';
 import { useWorkersStore, WorkerInfo } from './workers';
 import { AxiosError, AxiosResponse } from 'axios';
 import { LineInfo, useLinesStore } from './lines';
@@ -43,7 +43,7 @@ export const useWorkerSlotsStore = defineStore('workersSlots', () => {
         const ls = useLinesStore();
         let line = ls.getByID(line_id);
         let time = getTimeString();
-        if (plan) {
+        if (plan || !isSessionToday()) {
             time = line.work_time.started_at;
         }
         await postRequest('/api/workers_slots/create', {
@@ -72,9 +72,11 @@ export const useWorkerSlotsStore = defineStore('workersSlots', () => {
             slot_id: rec.current_slot_id,
             delete: del
         }, (response: AxiosResponse) => {
-            if (del){
+            if (del || !isSessionToday()) {
                 const index = slots.value.findIndex((el: WorkerSlot) => el.slot_id == rec.current_slot_id);
-                slots.value.splice(index, 1);
+                if (index >= 0) {
+                    slots.value.splice(index, 1);
+                }
                 // splice(rec.current_slot_id);
             } else {
                 let index = slots.value.findIndex(el => el.slot_id == rec.current_slot_id);
@@ -192,11 +194,9 @@ export const useWorkerSlotsStore = defineStore('workersSlots', () => {
     }
 
     function getCurrent(): WorkerSlot[] {
-        let ts = getTimeString();
-        let val = slots.value.filter(el => {
-            return el.started_at <= ts && el.ended_at >= ts
-        });
-        return val;
+        // В сторе лежат только слоты текущей смены (withSession на бэке),
+        // поэтому для будущих смен «текущие» = все слоты смены
+        return slots.value;
     }
 
     return {

@@ -2,7 +2,7 @@
 import { Card, Tooltip, Popconfirm, Popover, Select } from 'ant-design-vue';
 import { useWorkersStore, WorkerInfo } from '@stores/workers';
 import { computed, ref } from 'vue';
-import { CoffeeOutlined, UserSwitchOutlined, UserDeleteOutlined } from '@ant-design/icons-vue';
+import { CoffeeOutlined, UserSwitchOutlined, UserDeleteOutlined, StopOutlined } from '@ant-design/icons-vue';
 import { notify, SelectOption } from '@/functions';
 import { DefaultOptionType, LabelInValueType, RawValueType } from 'ant-design-vue/es/vc-select/Select';
 import { useWorkerSlotsStore } from '@stores/workerSlots';
@@ -79,13 +79,15 @@ const getBreak = computed(() => {
             </span>
             <div class="tools" v-show="props.cardData.current_line_id">
                 <Tooltip title="Убрать со смены">
-                    <Popconfirm 
-                        title="Укажите причину" 
-                        ok-text="Смена работника закончена досрочно"
-                        cancel-text="Работник не вышел на смену" 
-                        @confirm="deleteWorker(false)"
-                        @cancel="deleteWorker(true)">
-                        <UserDeleteOutlined class="worker-icon red" />
+                    <UserDeleteOutlined class="worker-icon red" @click="deleteWorker(false)" />
+                </Tooltip>
+                <Tooltip title="Не вышел на смену (удалить слот)">
+                    <Popconfirm
+                        title="Работник не вышел на смену?"
+                        ok-text="Да"
+                        cancel-text="Отмена"
+                        @confirm="deleteWorker(true)">
+                        <StopOutlined class="worker-icon red" />
                     </Popconfirm>
                 </Tooltip>
                 <Popover v-model:open="props.cardData.popover" trigger="click" placement="right">
