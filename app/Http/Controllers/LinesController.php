@@ -107,7 +107,8 @@ class LinesController extends Controller
                 'line_id' => $line->line_id,
                 'action' => 'Перенос начала работы линии по причине: '.$request->post('cancel_reason_string'),
                 'started_at' => $old['started_at'],
-                'ended_at' => Util::getCurrentTime($request),
+                // простой длится от старого начала линии до нового начала
+                'ended_at' => $request->post('started_at'),
             ] + Util::getSessionAsArray($request));
         }
         SlotsController::afterLineUpdate($request, $old);

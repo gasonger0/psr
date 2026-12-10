@@ -555,3 +555,11 @@ div.line:nth-child(3) > div:nth-child(1) > div:nth-child(1)  {
 .pack-check > label > span:nth-child(2) {
     white-space: pre-line;
 }
+
+.no-show-slot {
+    color: #cf1322;
+    background: #fff1f0;
+    border: 1px solid #ffa39e;
+    padding: 4px 8px;
+    border-radius: 4px;
+}

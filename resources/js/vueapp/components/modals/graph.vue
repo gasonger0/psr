@@ -186,12 +186,15 @@ watch(
                                 @change="changeTime(record[column.dataIndex as string] as WorkerInfo, true)" />
                         </div>
                         <div class="pickers" v-for="(slot, k) in record[column.dataIndex as string]" v-else>
-                            <TimePicker 
-                                v-if="slot"
-                                :model="slot" :last="record[column.dataIndex as string].length == k+1" 
+                            <div v-if="slot?.no_show" class="no-show-slot">
+                                не вышел: {{ slot.started_at.format('HH:mm') }} - {{ slot.ended_at.format('HH:mm') }}
+                            </div>
+                            <TimePicker
+                                v-else-if="slot"
+                                :model="slot" :last="record[column.dataIndex as string].length == k+1"
                                 :dels="true"
-                                @change="changeTime(slot)" 
-                                @add="addSlot(column, record)" 
+                                @change="changeTime(slot)"
+                                @add="addSlot(column, record)"
                                 @del="deleteSlot(slot)"/>
                         </div>
                     </template>

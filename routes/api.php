@@ -91,6 +91,7 @@ Route::group(['middleware' => ['web', ParseSession::class]], function () {
             // actions
             Route::put('/change', 'change');
             Route::put('/replace', 'replace');
+            Route::put('/no_show', 'noShow');
         });
     Route::get('/workers_slots/print', [SlotsController::class, 'print']);
 

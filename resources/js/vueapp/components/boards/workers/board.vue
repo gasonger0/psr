@@ -97,7 +97,7 @@ watch(
 
 const monitor = async () => {
     workersStore.workers.forEach(worker => {
-        let curSlot = workerSlotsStore.slots.find(i => i.worker_id == worker.worker_id);
+        let curSlot = workerSlotsStore.slots.find(i => i.worker_id == worker.worker_id && !i.no_show);
         if (!curSlot) {
             worker.current_line_id = null;
             worker.current_slot_id = null;

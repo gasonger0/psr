@@ -68,6 +68,9 @@ onBeforeMount(async () => {
 const processData = async () => {
     return new Promise((resolve, reject) => {
         useWorkerSlotsStore().slots.forEach(slot => {
+            if (slot.no_show) {
+                return;
+            }
             let worker = useWorkersStore().getByID(slot.worker_id);
             worker!.current_line_id = slot.line_id;
             worker!.current_slot_id = slot.slot_id;

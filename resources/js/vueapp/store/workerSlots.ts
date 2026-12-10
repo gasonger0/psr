@@ -16,6 +16,7 @@ export type WorkerSlot = {
     ended_at: dayjs.Dayjs,
     date: dayjs.Dayjs,
     isDay: boolean,
+    no_show?: boolean,
     popover?: Ref<boolean>
 };
 
@@ -88,6 +89,24 @@ export const useWorkerSlotsStore = defineStore('workersSlots', () => {
             return;
         });
     };
+    /**
+     * Пометить слот «не вышел на смену» — слот остаётся для отчёта,
+     * но работник не считается работающим
+     */
+    async function _noShow(slot: WorkerSlot) {
+        await putRequest('/api/workers_slots/no_show', {
+            slot_id: slot.slot_id
+        }, (r: AxiosResponse) => {
+            slot.no_show = true;
+            let worker = useWorkersStore().getByID(slot.worker_id);
+            if (worker) {
+                worker.current_line_id = undefined;
+                worker.current_slot_id = undefined;
+            }
+            notify('success', 'Сотрудник помечен «не вышел»');
+        });
+    }
+
     async function _remove(rec: WorkerSlot) {
         await deleteRequest('/api/workers_slots/delete', {
             slot_id: rec.slot_id,
@@ -195,8 +214,9 @@ export const useWorkerSlotsStore = defineStore('workersSlots', () => {
 
     function getCurrent(): WorkerSlot[] {
         // В сторе лежат только слоты текущей смены (withSession на бэке),
-        // поэтому для будущих смен «текущие» = все слоты смены
-        return slots.value;
+        // поэтому для будущих смен «текущие» = все слоты смены.
+        // Слоты-прогулы не делают работника «на линии»
+        return slots.value.filter(el => !el.no_show);
     }
 
     return {
@@ -206,6 +226,7 @@ export const useWorkerSlotsStore = defineStore('workersSlots', () => {
         _create,
         _update,
         _delete,
+        _noShow,
         _remove,
         _change,
         _replace,

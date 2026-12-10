@@ -1,4 +1,4 @@
-import { deleteRequest, getRequest, postRequest, putRequest } from "@/functions";
+import { deleteRequest, getRequest, getTimeString, postRequest, putRequest } from "@/functions";
 import * as dayjs from "dayjs"
 import { defineStore } from "pinia"
 import { ref, Ref } from "vue";
@@ -179,7 +179,9 @@ export const usePlansStore = defineStore("productsPlans", () => {
         plans.value.push({
             slot_id: slot_id,
             started_at: started_at,
-            ended_at: dayjs.default(),
+            // дата сессии, а не реальное «сегодня» — иначе план будущей смены
+            // получает вчерашнюю дату и заражает окна линий через updateLinesTime
+            ended_at: getTimeString(),
             amount: amount,
             delay: 0
         });

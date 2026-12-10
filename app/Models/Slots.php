@@ -15,12 +15,13 @@ class Slots extends Model
     public $timestamps = false;
     // protected $dateFormat = 'U';
     public $fillable = [
-        'started_at', 
+        'started_at',
         'ended_at',
         'line_id',
         'worker_id',
         'date',
-        'isDay' 
+        'isDay',
+        'no_show'
     ];
     use withSession;
 

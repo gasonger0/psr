@@ -24,6 +24,9 @@ class SlotsController extends Controller
 
     public function create(Request $request)
     {
+        if (Carbon::parse($request->post('started_at')) >= Carbon::parse($request->post('ended_at'))) {
+            return Util::errorMsg('Время начала слота должно быть раньше времени окончания', 400);
+        }
         Util::appendSessionToData($request);
         $result = Slots::create($request->only((new Slots())->getFillable()));
         if ($result) {
@@ -67,6 +70,16 @@ class SlotsController extends Controller
     }
 
     /* ACTIONS */
+    public function noShow(Request $request)
+    {
+        $slot = Slots::find($request->post('slot_id'));
+        if (!$slot) {
+            return Util::errorMsg('Такого слота не существует', 404);
+        }
+        $slot->update(['no_show' => true]);
+        return Util::successMsg('Слот помечен «не вышел»');
+    }
+
     public function change(Request $request)
     {
         $oldSlot = Slots::find($request->post('old_slot_id'));

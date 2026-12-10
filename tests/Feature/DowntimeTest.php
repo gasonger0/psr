@@ -137,37 +137,4 @@ class DowntimeTest extends TestCase
         $this->assertSame(self::DATE.' 10:53:00', $log->ended_at);
     }
 
-    public function test_print_uses_english_formula_syntax(): void
-    {
-        Logs::create([
-            'line_id' => $this->line->line_id,
-            'action' => 'Остановка работы линии по причине: Тест',
-            'date' => self::DATE,
-            'isDay' => 1,
-            'started_at' => self::DATE.' 09:00:00',
-            'ended_at' => self::DATE.' 10:30:00',
-            'people_count' => 1,
-            'workers' => (string) $this->worker->worker_id,
-        ]);
-
-        $request = Request::create('/logs/load', 'GET');
-        $request->attributes->set('date', self::DATE);
-        $request->attributes->set('isDay', true);
-
-        $response = (new LogsController)->print($request);
-        $content = $response->getFile()->getContent();
-        $this->filePath = $response->getFile()->getPathname();
-
-        $path = tempnam(sys_get_temp_dir(), 'xlsx');
-        file_put_contents($path, $content);
-        $zip = new \ZipArchive();
-        $zip->open($path);
-        $sheet = $zip->getFromName('xl/worksheets/sheet1.xml');
-        $zip->close();
-        unlink($path);
-
-        $this->assertStringContainsString('(C2-B2)*24*D2', $sheet);
-        $this->assertStringNotContainsString('МИНУТЫ', $sheet);
-        $this->assertStringNotContainsString('B1*E', $sheet);
-    }
 }

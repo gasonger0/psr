@@ -92,6 +92,26 @@ class SlotsControllerTest extends TestCase
         $this->assertSame(self::DATE.' 10:53:00', $newSlot->ended_at);
     }
 
+    public function test_create_rejects_inverted_times(): void
+    {
+        $response = (new SlotsController)->create($this->futureRequest(
+            '/workers_slots/create', 'POST',
+            [
+                'worker_id' => $this->worker->worker_id,
+                'line_id' => $this->lineA->line_id,
+                'started_at' => self::DATE.' 14:12:00',
+                'ended_at' => self::DATE.' 10:53:00',
+            ]
+        ));
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertNull(
+            Slots::where('worker_id', $this->worker->worker_id)
+                ->where('line_id', $this->lineA->line_id)
+                ->first()
+        );
+    }
+
     public function test_delete_on_future_session_removes_slot_regardless_of_flag(): void
     {
         $slot = Slots::create([

@@ -903,6 +903,8 @@ class TableController extends Controller
                         $downTime += (float) $slot['down_time'];
                     }
                     $ktu = $ktuMap[$worker_id];
+                    $isNoShow = !empty($workerSlots)
+                        && collect($workerSlots)->every(fn ($s) => !empty($s['no_show']));
                     $row_num = count($columns) + 1;
                     $row = [
                         $worker->title,
@@ -912,11 +914,20 @@ class TableController extends Controller
                         "<f>=C$row_num - D$row_num</f>",
                         $ktu,
                         "<f>=E$row_num * F$row_num</f>",
+                        $isNoShow ? 'Не вышел на смену' : '',
                     ];
 
                     $columns[] = $row;
 
                     $companies[$worker->company_id]['indexes'][] = $row_num;
+
+                    // Прогульщики: считаем для блока КОМПАНИИ (штраф за невыход)
+                    if ($isNoShow) {
+                        $companies[$worker->company_id]['no_show_people'] =
+                            ($companies[$worker->company_id]['no_show_people'] ?? 0) + 1;
+                        $companies[$worker->company_id]['no_show_hours'] =
+                            ($companies[$worker->company_id]['no_show_hours'] ?? 0) + $workTime;
+                    }
 
                     // Человек от данной компании на конкретной линии
                     if (! isset($companies[$worker->company_id]['lines'][$line['line_id']])) {
@@ -980,6 +991,8 @@ class TableController extends Controller
             'Тоннаж (зефир)',
             'Тоннаж (конфеты)',
             'Тоннаж (суфле)',
+            'Не вышли на смену (чел)',
+            'Не вышли на смену (ч)',
         ];
 
         foreach ($companies as $company) {
@@ -1012,6 +1025,8 @@ class TableController extends Controller
                 count($amount['z']) > 0 ? '<f>='.implode('+', $amount['z']).'</f>' : '',
                 count($amount['k']) > 0 ? '<f>='.implode('+', $amount['k']).'</f>' : '',
                 count($amount['s']) > 0 ? '<f>='.implode('+', $amount['s']).'</f>' : '',
+                $company['no_show_people'] ?? 0,
+                self::setFloat($company['no_show_hours'] ?? 0),
             ];
         }
 

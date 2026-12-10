@@ -22,6 +22,7 @@ class LogsController extends Controller
     {
         $workers = Slots::withSession($data)
             ->where('line_id', $data['line_id'])
+            ->where('no_show', '!=', 1)
             ->where('started_at', '<=', $data['ended_at'] ?? $data['started_at'])
             ->where('ended_at', '>=', $data['started_at'])
             ->get()
@@ -87,26 +88,26 @@ class LogsController extends Controller
             ->with('line')
             ->orderBy('started_at', 'ASC')
             ->each(function ($el) use (&$columns, &$companies, $request, &$lines) {
-                $count = count($columns)+1;
-                $durationByLine = Carbon::parse($el->started_at)->diffInMinutes(Carbon::parse($el->ended_at)) / 60;
+                $logDuration = Carbon::parse($el->started_at)
+                    ->diffInMinutes(Carbon::parse($el->ended_at)) / 60;
+                $rowHours = $logDuration * (int) $el->people_count;
                 $rowCost = 0.0;
 
                 if (!isset($lines[ $el->line_id ])) {
                     $lines[$el->line_id] = [
                         'title' => $el->line->title,
-                        'hours' => [],
-                        'cost' => [],
+                        'hours' => 0.0,
+                        'cost' => 0.0,
                         'people' => 0
                     ];
                 }
-                $lines[ $el->line_id]['hours'][] = "E$count";
                 $lines[ $el->line_id]['people'] += (int) $el->people_count;
 
                 if ($el->workers != '' && $el->workers != null) {
                     Slots::where('line_id', $el->line_id)
                         ->withSession($request)
                         ->whereIn('worker_id', explode(',', $el->workers))
-                        ->each(function ($slot) use (&$companies, $el, $durationByLine, &$lines, &$rowCost) {
+                        ->each(function ($slot) use (&$companies, $el, $logDuration, &$rowCost) {
                             $worker = Workers::find($slot->worker_id);
                             $company = Companies::where('company_id', $worker->company_id)->first();
                             if (!$company) {
@@ -127,31 +128,34 @@ class LogsController extends Controller
                             3) Если простой начался во время слота и кончился позже, то простой фиксируем от его начала до конца слота!
                             4) Если прсотой начался раньше слота, но кончился во время слота, фиксируем
                             */
+                            $workerDuration = $logDuration;
                             if ($slot->started_at >= $el->ended_at) {
                                 return;
                             // } else if ($slot->started_at <= $el->started_at && $slot->ended_at >= $el->ended_at) {
-                            //     // $durationByLine = $durationByLine;
+                            //     // $workerDuration = $workerDuration;
                             } else if ($slot->started_at >= $el->started_at && $slot->ended_at >= $el->ended_at) {
-                                $durationByLine = abs(Carbon::parse($slot->started_at)->diffInMinutes(Carbon::parse($el->ended_at))) / 60;
+                                $workerDuration = abs(Carbon::parse($slot->started_at)->diffInMinutes(Carbon::parse($el->ended_at))) / 60;
                             } else if ($slot->started_at <= $el->started_at && $slot->ended_at < $el->ended_at) {
-                                $durationByLine = abs(Carbon::parse($slot->ended_at)->diffInMinutes(Carbon::parse($el->started_at))) / 60;
+                                $workerDuration = abs(Carbon::parse($slot->ended_at)->diffInMinutes(Carbon::parse($el->started_at))) / 60;
                             }
 
-                            $companies[$company->company_id]['hours'] += $durationByLine;
+                            $companies[$company->company_id]['hours'] += $workerDuration;
                             $companies[$company->company_id]['people'] += 1;
 
                             // Простой на линии = сумма простоев
-                            $lines[ $el->line_id]['cost'][] = ($company->stay_cost ?? 1) . " * $durationByLine";
-                            $rowCost += ($company->stay_cost ?? 1) * $durationByLine;
+                            $rowCost += ($company->stay_cost ?? 1) * $workerDuration;
                         });
                 }
+
+                $lines[ $el->line_id]['hours'] += $rowHours;
+                $lines[ $el->line_id]['cost'] += $rowCost;
 
                 $columns[] = [
                     $el->line->title,
                     Carbon::parse($el->started_at)->format('H:i:s'),
                     Carbon::parse($el->ended_at)->format('H:i:s'),
                     $el->people_count,
-                    "<f>=(C$count-B$count)*24*D$count</f>",
+                    number_format($rowHours, 2, '.', ''),
                     number_format($rowCost, 2, '.', ''),
                     explode(": ", $el->action)[1]
                 ];
@@ -161,8 +165,8 @@ class LogsController extends Controller
         foreach ($lines as $line) {
             $columns[] = [
                 $line['title'],
-                "<f>=".implode("+", $line['hours'])."</f>",
-                "<f>=".implode("+", $line['cost'])."</f>",
+                number_format($line['hours'], 2, '.', ''),
+                number_format($line['cost'], 2, '.', ''),
                 $line['people']
             ];
         }
