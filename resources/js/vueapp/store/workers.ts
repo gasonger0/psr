@@ -44,6 +44,7 @@ export const useWorkersStore = defineStore('workers', () => {
     const workers: Ref<WorkerInfo[]> = ref([]);
 
     const calcBreak = (worker: WorkerInfo) => computed(() =>
+        worker.break && worker.break.started_at && worker.break.ended_at &&
         worker.break.started_at.format('HH:mm:ss') <= getTimeString().format('HH:mm:ss')
         &&
         getTimeString().format('HH:mm:ss') <= worker.break.ended_at.format('HH:mm:ss')
