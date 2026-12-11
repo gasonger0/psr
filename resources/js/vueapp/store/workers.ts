@@ -58,6 +58,8 @@ export const useWorkersStore = defineStore('workers', () => {
         const items = await getRequest('/api/workers/get');
         workers.value = items.map((worker: any): WorkerInfo => {
             worker.isEditing = false;
+            worker.break.started_at = dayjs.default(worker.started_at, format);
+            worker.break.ended_at = dayjs.default(worker.ended_at, format);
             worker.on_break = calcBreak(worker).value;
             return serialize(worker);
         });
