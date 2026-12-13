@@ -111,21 +111,18 @@ class ProductsPlanController extends Controller
 
         if ($plan->slot->type_id == 1 || $amount != $plan->amount || $request->has('packs')) {
             $pack = $request->post('packs');
-            if ($plan->slot->type_id == 1) {
-                $plan->update($fields);
-            } else {
-                if (! $pack) {
-                    $pack =
-                        array_map(
-                            fn ($p) => $p['slot']['product_slot_id'],
-                            ProductsPlan::withSession($request)
-                                ->with('slot')
-                                ->where('parent', $plan->parent)
-                                ->orderBy('plan_product_id', 'ASC')
-                                ->get()
-                                ->toArray()
-                        );
-                }
+            $plan->update($fields);
+            if ($plan->slot->type_id != 1 && ! $pack) {
+                $pack =
+                    array_map(
+                        fn ($p) => $p['slot']['product_slot_id'],
+                        ProductsPlan::withSession($request)
+                            ->with('slot')
+                            ->where('parent', $plan->parent)
+                            ->orderBy('plan_product_id', 'ASC')
+                            ->get()
+                            ->toArray()
+                    );
             }
 
             $order = $this->checkPlans($request, $line_id);
@@ -651,19 +648,14 @@ class ProductsPlanController extends Controller
                     });
             }
 
-            ProductsPlan::where('parent', $pl->plan_product_id)
-                ->whereHas('slot', function ($query) use ($lineId) {
-                    $query->where('line_id', $lineId);
-                })->withSession($request)
-                ->orderBy('started_at', 'ASC')
-                ->orderBy('plan_product_id', 'DESC')
-                ->each(function ($p) use (&$order, $request, $as_model) {
-                    $order = array_replace(
-                        $order,
-                        self::checkPlans($request, $p->slot->line_id, $as_model)
-                    );
-                });
+            // Дети на этой же линии уже в $allPlans и обработаны циклом выше.
+            // Раньше здесь была рекурсия checkPlans по ним — при детях на той же
+            // линии она росла бесконечно (5^n) и падала по памяти.
+        }
 
+        // Обновляем порядок линии после сдвигов (для массивов, модели обновлены in-place)
+        if (!$as_model) {
+            $order = array_replace($order, [$lineId => self::getByLine($lineId, $request)]);
         }
 
         return $order;
