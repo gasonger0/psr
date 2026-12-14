@@ -83,8 +83,24 @@ class LinesController extends Controller
 
         $old = $line->toArray();
 
+        // Окно линии принадлежит текущей смене: дату навязываем из сессии (время берём из запроса),
+        // иначе устаревший стор на фронте «протянет» даты прошлой смены в lines_extra
+        $sessionDate = Util::getSessionAsArray($request)['date']
+            ? Carbon::parse(Util::getSessionAsArray($request)['date'])->startOfDay()
+            : null;
+        if ($sessionDate) {
+            foreach (['started_at', 'ended_at'] as $f) {
+                if ($value = $request->post($f)) {
+                    $request->merge([$f => Carbon::parse($value)
+                        ->year($sessionDate->year)->month($sessionDate->month)->day($sessionDate->day)
+                        ->format('Y-m-d H:i:s')]);
+                }
+            }
+        }
+
+        // date/isDay не трогаем: строка lines_extra принадлежит своей смене
         $line->update(
-            $request->only((new LinesExtra)->getFillable())
+            collect($request->only((new LinesExtra)->getFillable()))->except(['date', 'isDay'])->toArray()
         );
         Lines::find($line->line_id)->update($request->only((new Lines)->getFillable()));
 

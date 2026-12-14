@@ -211,7 +211,7 @@ export const useLinesStore = defineStore('lines', () => {
             detector_start: line.detector_start,
             detector_end: line.detector_end
         });
-        line.has_plans = ref(false);
+        line.has_plans = ref(Boolean(line.has_plans));
         line.defaults = line.defaults ?? {} as LinesDefault;
         line.version = 1;
         delete line.started_at, line.ended_at, line.has_detector, line.detector_start, line.detector_end;

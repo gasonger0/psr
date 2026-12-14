@@ -92,16 +92,6 @@ const processCells = async () => {
             if (!workerCopy[sl.line_id].find((i) => i.slot_id == sl.slot_id)) {
                 workerCopy[String(sl.line_id)].push(sl);
             }
-
-            if (columns.value.find((workerCopy) => workerCopy.dataIndex == sl.line_id) === undefined) {
-                let line = lines.getByID(sl.line_id);
-                columns.value.push({
-                    title: line.title,
-                    dataIndex: line.line_id,
-                    width: 200,
-                    work_time: line.work_time
-                });
-            }
         });
         return workerCopy;
     });

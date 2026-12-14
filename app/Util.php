@@ -223,6 +223,17 @@ class Util
                 break;
         }
 
+        // Шаблон смены (lines_defaults) может содержать даты старой смены —
+        // навязываем дату текущей смены, сохраняя время (ночная смена: ended хранится на дате смены, +1 день добавляет фронт)
+        $sessionDate = Carbon::parse($request->attributes->get('date'))->startOfDay();
+        foreach (['started_at', 'ended_at'] as $f) {
+            if (isset($data[$f])) {
+                $data[$f] = Carbon::parse($data[$f])
+                    ->year($sessionDate->year)->month($sessionDate->month)->day($sessionDate->day)
+                    ->format('Y-m-d H:i:s');
+            }
+        }
+
         // $stime = Carbon::createFromFormat('H:i', $data['started_at']);
         // $etime = Carbon::createFromFormat('H:i', $data['ended_at']);
 
@@ -268,6 +279,9 @@ class Util
     {
         $array = [];
         ProductsPlan::withSession($request)
+            // Тоннаж считаем один раз на продукцию: дочерние планы этапов (обсыпка/глазировка/упаковка)
+            // наследуют amount родителя и в общий тоннаж попало бы повторно
+            ->whereNull('parent')
             ->with(['slot', 'line', 'product'])
             ->each(function (ProductsPlan $pl) use (&$array) {
                 $line_id = $pl->line->line_id;

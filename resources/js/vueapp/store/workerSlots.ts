@@ -197,12 +197,13 @@ export const useWorkerSlotsStore = defineStore('workersSlots', () => {
     }
     function unserialize(slot: WorkerSlot) {
         if (sessionStorage.getItem("isDay") == "0") {
+            // dayjs иммутабельны: результат add/subtract нужно перезаписывать, иначе корректировка через полночь — no-op
             if (slot.ended_at.isBefore(slot.started_at)) {
                 // Ситуация: 02/01 23:59 - 02/01 05:00
-                slot.ended_at.add(1, "day");
+                slot.ended_at = slot.ended_at.add(1, "day");
             } else if (Math.abs(slot.ended_at.diff(slot.started_at, 'hour')) > 13) {
                 // Ситуация: 01/02 22:49 - 02/02 22:54
-                slot.ended_at.subtract(1, "day");
+                slot.ended_at = slot.ended_at.subtract(1, "day");
             }
         }
         let payload = JSON.parse(JSON.stringify(slot));

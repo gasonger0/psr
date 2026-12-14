@@ -27,6 +27,12 @@ class SlotsController extends Controller
         if (Carbon::parse($request->post('started_at')) >= Carbon::parse($request->post('ended_at'))) {
             return Util::errorMsg('Время начала слота должно быть раньше времени окончания', 400);
         }
+        // Защита от рассинхрона sessionStorage (фронт) и cookie (бэк): начало слота — в пределах смены
+        $sessionDate = Carbon::parse($request->attributes->get('date'))->startOfDay();
+        $startedAt = Carbon::parse($request->post('started_at'));
+        if ($startedAt->lt($sessionDate) || $startedAt->gte($sessionDate->copy()->addDay())) {
+            return Util::errorMsg('Время слота не соответствует текущей смене', 400);
+        }
         Util::appendSessionToData($request);
         $result = Slots::create($request->only((new Slots())->getFillable()));
         if ($result) {
@@ -43,7 +49,11 @@ class SlotsController extends Controller
         if (!$slot) {
             return Util::errorMsg('Такого слота не существует', 404);
         }
-        $result = $slot->update($request->only((new Slots())->getFillable()));
+        // date/isDay не трогаем: смена слота не должна меняться при редактировании (иначе слот
+        // «переезжает» в новую смену со старыми датами)
+        $result = $slot->update(
+            collect($request->only((new Slots())->getFillable()))->except(['date', 'isDay'])->toArray()
+        );
         if ($result) {
             return Util::successMsg('Обновлено');
         } else {
@@ -319,10 +329,10 @@ class SlotsController extends Controller
         // Пост обработка по мёржу ячеек
         $file = SimpleXLSXGen::fromArray($columns);
         $i = 2;
-        $a = 97; // Заглавная А
 
         while ($i < count($columns[0])) {
-            $mergeRange = chr($a + $i) . "1:" . chr($a + $i + 1) . '1';
+            // coord2cell, а не chr(): при >11 линиях chr(97+$i) даёт символы '{', '|' — файл ломается в MS Excel
+            $mergeRange = SimpleXLSXGen::coord2cell($i) . '1:' . SimpleXLSXGen::coord2cell($i + 1) . '1';
             $file->mergeCells($mergeRange);
             $file->setColWidth($i, 10)->setColWidth($i + 1, 10);
             $i += 2;

@@ -12,6 +12,7 @@ use App\Models\ProductsPlan;
 use App\Models\Responsible;
 use App\Models\Slots;
 use App\Models\Workers;
+use App\Models\WorkersBreaks;
 use App\Models\ZephyrType;
 use App\Util;
 use Carbon\Carbon;
@@ -896,10 +897,18 @@ class TableController extends Controller
                     if (!isset($ktuMap[$worker_id])) {
                         continue;
                     }
+                    $break = WorkersBreaks::withSession($request)->where('worker_id', $worker_id)->first();
                     $workTime = 0;
                     $downTime = 0;
                     foreach ($workerSlots as $slot) {
                         $workTime += self::getWorkTime($slot['started_at'], $slot['ended_at']);
+                        if ($break) {
+                            // Обед (пересечение слота с workers_breaks) не входит в отработанные часы
+                            $workTime -= self::getOverlap(
+                                $slot['started_at'], $slot['ended_at'],
+                                $break->started_at, $break->ended_at
+                            );
+                        }
                         $downTime += (float) $slot['down_time'];
                     }
                     $ktu = $ktuMap[$worker_id];
@@ -1060,6 +1069,13 @@ class TableController extends Controller
         $end = new \DateTime($end);
         $diff = $start->diff($end);
         return $diff->d * 24 + $diff->h + ($diff->i / 60) + ($diff->s / 3600);
+    }
+
+    private static function getOverlap(string $start1, string $end1, string $start2, string $end2): float
+    {
+        $from = max(strtotime($start1), strtotime($start2));
+        $to = min(strtotime($end1), strtotime($end2));
+        return $to > $from ? ($to - $from) / 3600 : 0.0;
     }
 
     private static function setFloat(float $num)
