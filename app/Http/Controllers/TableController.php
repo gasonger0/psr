@@ -378,13 +378,16 @@ class TableController extends Controller
                 }
 
                 if ($line['prep_time'] != 0) {
+                    $row_index = count($array) + 1;
                     $array[] = self::makeRow([
                         1 => '<style bgcolor="#FFC263"><b><i>Подготовительное время</i></b></style>',
                         11 => $line['workers_count'],
-                        12 => $line['started_at']->format('H:i'),
+                        // H:i:s — чтобы SimpleXLSXGen записал M/N как время (долю суток), иначе формула даёт #VALUE!
+                        12 => $line['started_at']->format('H:i:s'),
                         13 => $line['started_at']
                             ->addMinutes($line['prep_time'])
-                            ->format('H:i'),
+                            ->format('H:i:s'),
+                        28 => "<f>=(N{$row_index}*24 - M{$row_index}*24)*L{$row_index}</f>",
                     ]);
                 }
 
@@ -495,12 +498,15 @@ class TableController extends Controller
                     }
                 }
                 if ($line['after_time'] != 0) {
+                    $row_index = count($array) + 1;
                     $lastTime = Carbon::parse($line['ended_at']);
                     $array[] = self::makeRow([
                         1 => '<style bgcolor="#FFC263"><b><i>Заключительное время</i></b></style>',
                         11 => $line['workers_count'],
-                        12 => $lastTime->addMinutes(-$line['after_time'])->format('H:i'),
-                        13 => $lastTime->addMinutes($line['after_time'])->format('H:i'),
+                        // H:i:s — время для формулы чел-часов (см. подготовительное время)
+                        12 => $lastTime->addMinutes(-$line['after_time'])->format('H:i:s'),
+                        13 => $lastTime->addMinutes($line['after_time'])->format('H:i:s'),
+                        28 => "<f>=(N{$row_index}*24 - M{$row_index}*24)*L{$row_index}</f>",
                     ]);
                 }
                 $array[] = [];
@@ -595,12 +601,15 @@ class TableController extends Controller
                     ->first()
                     ->toArray();
 
+                $row_index = count($array) + 1;
                 $array[] = self::makeRow([
                     1 => '<style bgcolor="#D8E4BC"><b>ДАТИРОВАНИЕ</b></style>',
                     3 => (count($dateCount) > 0 ? ('<f>='.implode('+', $dateCount).'</f>') : '0'),
                     11 => $dating['workers_count'],
                     12 => Carbon::parse($dating['started_at'])->format('H:i'),
                     13 => Carbon::parse($dating['ended_at'])->format('H:i'),
+                    // Чел-часы датирования: общее кол-во штук / 8000 * кол-во персонала
+                    28 => "<f>=(D{$row_index} / 8000) * L{$row_index}</f>",
                 ]);
                 if ($dating['master'] || $dating['engineer']) {
                     $array[] = [
