@@ -91,13 +91,15 @@ export async function deleteRequest(
 }
 
 /**
- * Числовое поле реестра продукции (amount2parts, parts2kg, kg2boil).
- * Раньше здесь был eval(): в ES-модуле (strict mode) eval("010") бросает
- * "Octal literals are not allowed in strict mode". Number даёт десятичное
- * значение — как Excel трактует эти числа в формулах файла плана.
+ * Числовое поле/выражение реестра продукции (amount2parts, parts2kg, kg2boil):
+ * может содержать арифметику («1.02*0.99/147», «(6043/2880)») — её же бэк
+ * встраивает в формулы xlsx. Раньше здесь был eval(): в ES-модуле (strict mode)
+ * eval("010") бросает "Octal literals are not allowed in strict mode";
+ * функции через Function остаются sloppy mode — как старый PHP-eval на бэке.
  */
 export function calc(expr: string | number | null | undefined): number {
-    return expr === null || expr === undefined || expr === '' ? 0 : Number(expr);
+    if (expr === null || expr === undefined || expr === '') return 0;
+    return Function('return (' + expr + ')')();
 }
 
 export function getTimeString(): dayjs.Dayjs {
