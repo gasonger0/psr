@@ -7,6 +7,7 @@ import { computed, onBeforeMount, onUpdated, Ref, ref } from 'vue';
 import { ClockCircleOutlined, DeleteOutlined, EditOutlined, WarningOutlined } from '@ant-design/icons-vue';
 import { useModalsStore } from '@/store/modal';
 import { productsTabs } from '@/store/dicts';
+import { calc } from '@/functions';
 
 const props = defineProps({
     data: {
@@ -24,9 +25,9 @@ const offset: Ref<number> = ref(0);
 const boils = computed((): number => {
     return Number(
         (props.data.amount *
-            eval(product.kg2boil) *
-            eval(product.amount2parts) *
-            eval(product.parts2kg)).toFixed(2)
+            calc(product.kg2boil) *
+            calc(product.amount2parts) *
+            calc(product.parts2kg)).toFixed(2)
     );
 });
 const beforeEdit = () => {

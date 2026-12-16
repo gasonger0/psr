@@ -22,7 +22,7 @@ import {
 import { CheckboxOptionType, CheckboxValueType } from 'ant-design-vue/es/checkbox/interface';
 import { computed, ref, watch, onUnmounted, nextTick, reactive, toRefs } from 'vue';
 import dayjs from 'dayjs';
-import { useZMCategories } from '@/functions';
+import { calc, useZMCategories } from '@/functions';
 import { RadioGroupOptionType } from 'ant-design-vue/es/radio/interface';
 
 interface ModalState {
@@ -86,15 +86,15 @@ const time = computed(() => {
     if (state.line.type_id == 3) {
         let amount = localPlanData.value.amount;
         if (state.product.televisor) {
-            amount += amount * eval(state.product.amount2parts);
+            amount += amount * calc(state.product.amount2parts);
         } else {
-            amount *= eval(state.product.amount2parts);
+            amount *= calc(state.product.amount2parts);
         }
         return amount / state.perfomance;
     } else {
         return localPlanData.value.amount *
-            eval(state.product.amount2parts) *
-            eval(state.product.parts2kg) /
+            calc(state.product.amount2parts) *
+            calc(state.product.parts2kg) /
             state.perfomance;
     }
 });
@@ -103,9 +103,9 @@ const boils = computed(() => {
     if (!localPlanData.value?.amount || !state.product) return '0.00';
 
     return (localPlanData.value.amount *
-        eval(state.product.kg2boil) *
-        eval(state.product.amount2parts) *
-        eval(state.product.parts2kg)
+        calc(state.product.kg2boil) *
+        calc(state.product.amount2parts) *
+        calc(state.product.parts2kg)
     ).toFixed(2);
 });
 

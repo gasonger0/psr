@@ -6,8 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Производственная система</title>
     <link href="/favicoSokol.png" rel="icon">
-    <script type="module" src="/build/assets/app-DZSs9KQl.js"></script>
-    <link rel="stylesheet" href="/build/assets/app-BqjyREqJ.css">
+    <script type="module" src="/build/assets/app-is4rjXWD.js"></script>
+    <link rel="stylesheet" href="/build/assets/app-BTEttFuo.css">
     <link rel="stylesheet" href="/build/assets/app-DTcnNiJN.css">
     <link rel="manifest" href="/build/manifest.json">
     <!-- @vite(['resources/js/app.js', 'resources/css/app.css']) -->

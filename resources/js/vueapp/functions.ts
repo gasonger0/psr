@@ -90,6 +90,16 @@ export async function deleteRequest(
     })
 }
 
+/**
+ * Числовое поле реестра продукции (amount2parts, parts2kg, kg2boil).
+ * Раньше здесь был eval(): в ES-модуле (strict mode) eval("010") бросает
+ * "Octal literals are not allowed in strict mode". Number даёт десятичное
+ * значение — как Excel трактует эти числа в формулах файла плана.
+ */
+export function calc(expr: string | number | null | undefined): number {
+    return expr === null || expr === undefined || expr === '' ? 0 : Number(expr);
+}
+
 export function getTimeString(): dayjs.Dayjs {
     let date = dayjs.default(sessionStorage.getItem('date'), 'YYYY-MM-DD'),
         time = dayjs.default(),
