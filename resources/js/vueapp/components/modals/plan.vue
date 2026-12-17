@@ -109,6 +109,14 @@ const boils = computed(() => {
     ).toFixed(2);
 });
 
+// Генерацию упаковки показываем для варки, а для упаковки — если у продукции нет слота варки
+const canGeneratePacks = computed(() => {
+    if (!state.slot || !state.product) return false;
+    if (state.slot.type_id == 1) return true;
+    return state.slot.type_id == 2
+        && slotsStore.getByTypeAndProductID(state.product.product_id!, 1).length === 0;
+});
+
 const showError = computed(() => {
     if (!localPlanData.value || !state.line) return null;
 
@@ -562,7 +570,7 @@ onUnmounted(() => {
                     </div>
                 </div>
                 <!-- Настройки упаковки -->
-                <div v-if="(state.slot.type_id == 1 || state.line.line_id == 31) && (state.packOptions.length || state.zmOptions.length)"
+                <div v-if="canGeneratePacks && (state.packOptions.length || state.zmOptions.length)"
                     class="form-section">
                     <Checkbox v-model:checked="state.showPack" :disabled="state.isLoading">
                         Сгенерировать план упаковки

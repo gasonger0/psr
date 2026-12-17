@@ -382,12 +382,13 @@ class TableController extends Controller
                     $array[] = self::makeRow([
                         1 => '<style bgcolor="#FFC263"><b><i>Подготовительное время</i></b></style>',
                         11 => $line['workers_count'],
-                        // H:i:s — чтобы SimpleXLSXGen записал M/N как время (долю суток), иначе формула даёт #VALUE!
+                        // H:i:s — чтобы SimpleXLSXGen записал M/N как время (долю суток), а не текстом
                         12 => $line['started_at']->format('H:i:s'),
-                        13 => $line['started_at']
+                        13 => $line['started_at']->copy()
                             ->addMinutes($line['prep_time'])
                             ->format('H:i:s'),
-                        28 => "<f>=(N{$row_index}*24 - M{$row_index}*24)*L{$row_index}</f>",
+                        // чел-часы: время в часах (минуты / 60) * кол-во людей
+                        28 => "<f>=({$line['prep_time']}/60)*L{$row_index}</f>",
                     ]);
                 }
 
@@ -504,9 +505,9 @@ class TableController extends Controller
                         1 => '<style bgcolor="#FFC263"><b><i>Заключительное время</i></b></style>',
                         11 => $line['workers_count'],
                         // H:i:s — время для формулы чел-часов (см. подготовительное время)
-                        12 => $lastTime->addMinutes(-$line['after_time'])->format('H:i:s'),
-                        13 => $lastTime->addMinutes($line['after_time'])->format('H:i:s'),
-                        28 => "<f>=(N{$row_index}*24 - M{$row_index}*24)*L{$row_index}</f>",
+                        12 => $lastTime->copy()->addMinutes(-$line['after_time'])->format('H:i:s'),
+                        13 => $lastTime->format('H:i:s'),
+                        28 => "<f>=({$line['after_time']}/60)*L{$row_index}</f>",
                     ]);
                 }
                 $array[] = [];
